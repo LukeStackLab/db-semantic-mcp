@@ -95,6 +95,27 @@ _METADATA_FUNCTIONS = {
     "IDENT_SEED",
     "IDENT_INCR",
     "HAS_PERMS_BY_NAME",
+    "LOGINPROPERTY",
+    "CERT_ID",
+    "CERTENCODED",
+    "CERTPRIVATEKEY",
+    "CERTPROPERTY",
+    "ASYMKEY_ID",
+    "ASYMKEYPROPERTY",
+    "DECRYPTBYASYMKEY",
+    "DECRYPTBYCERT",
+    "DECRYPTBYKEY",
+    "DECRYPTBYKEYAUTOCERT",
+    "DECRYPTBYPASSPHRASE",
+    "ENCRYPTBYASYMKEY",
+    "ENCRYPTBYCERT",
+    "ENCRYPTBYKEY",
+    "ENCRYPTBYPASSPHRASE",
+    "KEY_ID",
+    "KEY_GUID",
+    "SIGNBYASYMKEY",
+    "SIGNBYCERT",
+    "VERIFYSIGNEDBYCERT",
     "INDEXKEY_PROPERTY",
     "INDEXPROPERTY",
     "OBJECT_DEFINITION",
@@ -248,6 +269,10 @@ def _check_tree(root: exp.Expression) -> list[SqlOperation]:
             raise ValueError("Unquoted write/control keyword cannot be authorized as an identifier")
         if type(node).__name__ in _FORBIDDEN_NODES:
             raise ValueError(f"Unsupported SQL construct: {type(node).__name__}")
+        if isinstance(node, exp.WithTableHint):
+            raise ValueError("Table hints cannot be authorized")
+        if isinstance(node, exp.QueryOption) and "QUERYTRACEON" in node.sql(dialect="tsql").upper():
+            raise ValueError("QUERYTRACEON cannot be authorized")
         if isinstance(node, exp.Into):
             raise ValueError("SELECT INTO is not supported")
         if isinstance(node, exp.Dot) and isinstance(node.expression, exp.Func):

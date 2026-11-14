@@ -142,7 +142,12 @@ def check_database_set(cfg: Config, database: str | None = None) -> dict:
     for name in names:
         try:
             result = check_connection(cfg.model_copy(update={"database": name}))
-            results[name] = {"status": "ok", **result}
+            source_failed = result.get("ok") is False or any(
+                item.get("status") != "ok" for item in (result.get("sources") or {}).values()
+            )
+            results[name] = {**result, "status": "error" if source_failed else "ok"}
+            if source_failed:
+                results[name]["ok"] = False
         except SetupError:
             results[name] = {"status": "error", "message": "無法連線或讀取 metadata。"}
     return {"ok": bool(results) and all(row["status"] == "ok" for row in results.values()), "databases": results}

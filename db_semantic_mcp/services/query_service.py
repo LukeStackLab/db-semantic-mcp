@@ -347,7 +347,8 @@ class QueryService:
             secret = os.environ.get(self._cfg.oracle.wallet_password_env)
             if secret:
                 message = message.replace(secret, "***")
-        if self._cfg.database_type == "sqlserver" and self._cfg.profile_version == 3:
+        if self._cfg.database_type == "sqlserver":
+            # Driver text can include SQL, object names and connection details.
             return "SQL Server database operation failed"
         if self._cfg.database_type == "oracle":
             # Oracle errors can include connect descriptors, wallet paths and SQL.

@@ -41,6 +41,12 @@ class Catalog:
         params = params or {}
         source = "remote" if "@SALES.EXAMPLE" in sql else "local"
         key = source, params.get("owner", "PUBLIC"), params.get("name")
+        if "all_triggers" in sql:
+            return self.access_paths.get((key, "all_triggers"), [])
+        if "data_default IS NOT NULL" in sql:
+            return self.access_paths.get((key, "data_default"), [])
+        if "constraint_type='C'" in sql:
+            return self.access_paths.get((key, "checks"), [])
         if "all_tab_columns" in sql:
             return [(row[0],) for row in self.columns.get(key, [("ID",), ("AMOUNT",), ("DUMMY",)])]
         if "all_tab_cols" in sql:

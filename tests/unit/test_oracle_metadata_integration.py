@@ -246,3 +246,41 @@ async def test_alias_fk_filter_uses_proof_policy_when_disk_changes(
     assert bool(result["foreign_keys"]) is initial_secret
     assert loads == []  # canonical FK filtering must not reload after proof
     await shutdown_db_workers()
+
+
+@pytest.mark.asyncio
+async def test_discovery_scores_beyond_list_cap_and_resolves_only_hits(oracle_metadata_fixture, monkeypatch):
+    from db_semantic_mcp.workflows.discovery_flow import discover_relevant_tables
+
+    fake, cfg, policy, _ = oracle_metadata_fixture
+    names = [f"A{index:04d}" for index in range(501)] + ["Z_TARGET"]
+    fake.objects["local", "ERP", "Z_TARGET"] = "TABLE"
+    await init_store(cfg.cache_path)
+    await write_structural_snapshot(
+        cfg.cache_path,
+        cfg.database,
+        StructuralSnapshot(
+            tables=[("ERP", "Z_TARGET")],
+            columns=[],
+            primary_keys=[],
+            foreign_keys=[],
+            indexes=[],
+            objects=[("ERP", name, "TABLE") for name in names],
+            comments=[],
+        ),
+    )
+    proofs = []
+    original = oracle_metadata._proof
+
+    def counting(*args, **kwargs):
+        proofs.append(args[4])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(oracle_metadata, "_proof", counting)
+    documents = await oracle_metadata.search_documents(cfg.cache_path, cfg.database, policy=policy)
+    assert len(documents) == 502
+    assert proofs == []
+    result = await discover_relevant_tables("Z_TARGET", cfg=cfg, policy=policy, limit=1)
+    assert "Z_TARGET" in result["data"]["candidates"][0]["table"]
+    assert proofs == ["Z_TARGET"]
+    await shutdown_db_workers()

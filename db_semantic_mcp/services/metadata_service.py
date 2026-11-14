@@ -120,7 +120,7 @@ async def describe_table(
     _authorize(policy, database, schema, table)
     from .semantic_service import _classification_cache_allowed, _classification_for_structure
 
-    cache_allowed = _classification_cache_allowed(policy)
+    cache_allowed = _classification_cache_allowed(policy, database)
     async with recording_connect(db_path) as db:
         db.row_factory = aiosqlite.Row
         query = (

@@ -60,9 +60,8 @@ def _resolve_candidates(policy, candidates, limit):
     return result
 
 
-async def list_tables(db_path, database, *, schemas=None, keyword=None, limit=None, policy):
-    cfg = policy._cfg
-    cap = min(limit or cfg.max_list_items, cfg.max_list_items)
+async def _local_objects(db_path, database, *, schemas=None, keyword=None, policy, limit=None):
+    """Authorized snapshot rows. Live resolution is a separate, bounded step."""
     sql = "SELECT schema_name,object_name AS table_name,object_type FROM sc_objects WHERE database_name=? AND object_type IN ('TABLE','VIEW','MATERIALIZED VIEW','SYNONYM')"
     params = [database]
     if schemas:
@@ -79,8 +78,17 @@ async def list_tables(db_path, database, *, schemas=None, keyword=None, limit=No
         async for row in cur:
             if policy.object_allowed(row["schema_name"], row["table_name"], database):
                 candidates.append(dict(row))
-                if len(candidates) >= cfg.max_list_items:
+                if limit is not None and len(candidates) >= limit:
                     break
+    return candidates
+
+
+async def list_tables(db_path, database, *, schemas=None, keyword=None, limit=None, policy):
+    cfg = policy._cfg
+    cap = min(limit or cfg.max_list_items, cfg.max_list_items)
+    candidates = await _local_objects(
+        db_path, database, schemas=schemas, keyword=keyword, policy=policy, limit=cfg.max_list_items
+    )
     if not candidates:
         return []
     try:
@@ -233,8 +241,15 @@ async def describe_table(schema, table, *, columns=None, policy):
         raise ValueError("Oracle table metadata is unavailable; check source and catalog permissions") from None
 
 
+async def resolve_ranked_documents(policy, documents, limit):
+    """Prove only the already ranked discovery hits, in that order."""
+    if not documents or limit < 1:
+        return []
+    return await run_db_work(policy._cfg, _resolve_candidates, policy, documents, limit)
+
+
 async def search_documents(db_path, database, *, schemas=None, policy):
-    rows = await list_tables(db_path, database, schemas=schemas, policy=policy)
+    rows = await _local_objects(db_path, database, schemas=schemas, policy=policy)
     async with recording_connect(db_path) as db:
         for row in rows:
             cur = await db.execute(

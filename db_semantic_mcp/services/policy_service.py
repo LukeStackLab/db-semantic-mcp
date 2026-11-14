@@ -22,6 +22,7 @@ class PolicyService:
     def __init__(self, cfg: Config | None = None) -> None:
         self._cfg = cfg or get_config()
         self._policy: PolicyProfile | None = None
+        self._effective_policy: PolicyProfile | None = None
         self._analyzer = get_analyzer(self._cfg)
         self._authorization_analyzer = (
             get_analyzer(self._cfg) if self._cfg.database_type == "oracle" else AstIntentAnalyzer()
@@ -58,22 +59,23 @@ class PolicyService:
         if self._policy is None:
             self.load()
         assert self._policy is not None
-        if self._cfg.profile_version == 3:
-            scope = self._policy.scope
-            validate_database_names(scope.allowed_databases)
-            if any(db not in scope.database_scopes for db in scope.allowed_databases):
-                raise ValueError("Version 3 policy requires a scope entry for every allowed database")
-            effective = [db for db in self._cfg.databases if db in scope.allowed_databases]
-            if not effective:
-                # Empty lists mean unrestricted for legacy v2 scope checks.
-                # Never expose that representation for a v3 deny-all policy.
-                raise ValueError("No configured database is authorized by policy")
-            self._policy = self._policy.model_copy(deep=True)
-            self._policy.scope.allowed_databases = effective
-            self._policy.scope.database_scopes = {
-                db: scope.database_scopes[db].model_copy(deep=True) for db in effective
-            }
-        return self._policy
+        if self._cfg.profile_version != 3 or self._policy is self._effective_policy:
+            return self._policy
+        scope = self._policy.scope
+        validate_database_names(scope.allowed_databases)
+        if any(db not in scope.database_scopes for db in scope.allowed_databases):
+            raise ValueError("Version 3 policy requires a scope entry for every allowed database")
+        effective = [db for db in self._cfg.databases if db in scope.allowed_databases]
+        if not effective:
+            # Empty lists mean unrestricted for legacy v2 scope checks.
+            # Never expose that representation for a v3 deny-all policy.
+            raise ValueError("No configured database is authorized by policy")
+        narrowed = self._policy.model_copy(deep=True)
+        narrowed.scope.allowed_databases = effective
+        narrowed.scope.database_scopes = {db: scope.database_scopes[db].model_copy(deep=True) for db in effective}
+        self._policy = narrowed
+        self._effective_policy = narrowed
+        return narrowed
 
     def analyze(self, sql: str) -> SqlIntent:
         return self._analyzer.analyze(sql)

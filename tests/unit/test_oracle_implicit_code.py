@@ -134,3 +134,21 @@ def test_stored_materialized_view_requires_no_query_computation(monkeypatch, evi
     service = PolicyService(cfg)
     service._policy = policy
     assert service.validate("SELECT ID FROM ERP.ORDERS", conn=MagicMock())["allowed"] is allowed
+
+
+def test_oracle_write_rejects_trigger_default_and_check(monkeypatch):
+    fake, cfg, policy, _ = setup(monkeypatch)
+    service = PolicyService(cfg)
+    service._policy = policy
+    sql = "INSERT INTO ERP.ORDERS (ID) VALUES (1)"
+    assert service.validate(sql, conn=MagicMock())["allowed"]
+    fake.access_paths[(("local", "ERP", "ORDERS"), "all_triggers")] = [("TRG",)]
+    assert not service.validate(sql, conn=MagicMock())["allowed"]
+    fake.access_paths[(("local", "ERP", "ORDERS"), "all_triggers")] = []
+    fake.access_paths[(("local", "ERP", "ORDERS"), "data_default")] = [("ID",)]
+    assert not service.validate(sql, conn=MagicMock())["allowed"]
+    fake.access_paths[(("local", "ERP", "ORDERS"), "data_default")] = []
+    fake.access_paths[(("local", "ERP", "ORDERS"), "checks")] = [('"ID" IS NOT NULL',)]
+    assert service.validate(sql, conn=MagicMock())["allowed"]
+    fake.access_paths[(("local", "ERP", "ORDERS"), "checks")] = [("AMOUNT > 0",)]
+    assert not service.validate(sql, conn=MagicMock())["allowed"]

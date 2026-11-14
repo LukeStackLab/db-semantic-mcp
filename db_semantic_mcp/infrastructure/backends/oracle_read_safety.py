@@ -77,6 +77,38 @@ def verified_columns(conn, owner, name, suffix, object_type):
     return columns
 
 
+_NOT_NULL = re.compile(r"""^(?:"[^"]+"|[A-Za-z][A-Za-z0-9_$#]*)\s+IS\s+NOT\s+NULL\Z""", re.IGNORECASE)
+
+
+def reject_write_side_effects(conn, owner, name, suffix):
+    """A simple write still runs triggers, defaults and checks that are not in the SQL."""
+    params = {"owner": owner, "name": name}
+    if catalog._fetch(
+        conn,
+        f"SELECT trigger_name FROM sys.all_triggers{suffix} "
+        "WHERE table_owner=:owner AND table_name=:name AND status='ENABLED'",
+        params,
+    ):
+        raise PermissionError("Oracle write target has an enabled trigger")
+    if catalog._fetch(
+        conn,
+        f"SELECT column_name FROM sys.all_tab_columns{suffix} "
+        "WHERE owner=:owner AND table_name=:name AND data_default IS NOT NULL",
+        params,
+    ):
+        raise PermissionError("Oracle write target has a column default")
+    checks = catalog._fetch(
+        conn,
+        f"SELECT search_condition_vc FROM sys.all_constraints{suffix} "
+        "WHERE owner=:owner AND table_name=:name AND constraint_type='C' AND status='ENABLED'",
+        params,
+    )
+    for row in checks:
+        condition = row[0].strip() if row and isinstance(row[0], str) else ""
+        if not _NOT_NULL.fullmatch(condition):
+            raise PermissionError("Oracle write target has an unproven check constraint")
+
+
 def reject_policy_functions(conn, owner, name, suffix):
     # Oracle policies can attach to synonym aliases as well as tables/views.
     if catalog._fetch(

@@ -52,24 +52,24 @@ def test_validate_mode_includes_risk(ctx):
     assert any(r["kind"] == "payload_risk" for r in d["risks"])
 
 
-@patch("db_semantic_mcp.services.query_service.open_connection")
-def test_validate_only_alias_removed(mock_open, ctx):
-    # Old mode name no longer short-circuits — falls through to auto routing.
-    conn = MagicMock()
-    cursor = MagicMock()
-    cursor.description = [("id",)]
-    cursor.fetchmany.return_value = [(1,)]
-    conn.cursor.return_value = cursor
-    mock_open.return_value.__enter__.return_value = conn
-
-    env = plan_or_execute_query(
-        "SELECT 1",
-        policy=ctx["policy"],
-        query_service=ctx["query"],
-        mode="validate_only",
-        cfg=ctx["cfg"],
-    )
-    assert env["data"].get("path") != "direct_validate"
+def test_unknown_mode_does_not_execute(ctx):
+    with pytest.raises(ValueError, match="mode must be"):
+        plan_or_execute_query(
+            "SELECT 1",
+            policy=ctx["policy"],
+            query_service=ctx["query"],
+            mode="validate_only",
+            cfg=ctx["cfg"],
+        )
+    with pytest.raises(ValueError, match="affected_rows_policy"):
+        plan_or_execute_query(
+            "SELECT 1",
+            policy=ctx["policy"],
+            query_service=ctx["query"],
+            mode="auto",
+            affected_rows_policy="commit",
+            cfg=ctx["cfg"],
+        )
 
 
 def test_disallowed_query_returns_validate_envelope(ctx):
@@ -182,3 +182,20 @@ def test_row_limit_truncates_and_reports_reason(mock_open, ctx):
     assert data["truncation_reason"] == "row_limit"
     assert data["total_row_count"] is None
     assert "sample_rows" not in data
+
+
+@patch("db_semantic_mcp.services.query_service.open_connection")
+def test_driver_exception_text_is_not_returned(mock_open, ctx):
+    conn = MagicMock()
+    cursor = MagicMock()
+    cursor.execute.side_effect = RuntimeError("SELECT secret_payload FROM dbo.Users")
+    conn.cursor.return_value = cursor
+    mock_open.return_value.__enter__.return_value = conn
+    env = plan_or_execute_query(
+        "SELECT 1",
+        policy=ctx["policy"],
+        query_service=ctx["query"],
+        cfg=ctx["cfg"],
+    )
+    assert "secret_payload" not in str(env)
+    assert "SQL Server database operation failed" in env["data"]["error"]

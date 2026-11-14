@@ -129,11 +129,16 @@ def _classify(struct: dict, table: str) -> dict:
     return {**_classify_rules(struct, table), "confidence_kind": "heuristic", "algorithm": "constraints-v1"}
 
 
-def _classification_cache_allowed(policy) -> bool:
-    """Shared analyses describe all FK targets in this database.
+def _scope_hides_objects(scope) -> bool:
+    return bool(scope.allowed_schemas or scope.allowed_tables or scope.denied_tables)
 
-    Database-only scope does not change local FK visibility after the source
-    is authorized. Unknown policy adapters conservatively bypass the cache.
+
+def _classification_cache_allowed(policy, database: str | None = None) -> bool:
+    """Shared analyses describe all FK targets in one database.
+
+    Version 3 always stores database_scopes, including empty entries. An empty
+    entry does not hide foreign keys, and another database's restrictions do
+    not change this database's snapshot. Unknown policy adapters bypass cache.
     """
     if policy is None:
         return True
@@ -141,7 +146,13 @@ def _classification_cache_allowed(policy) -> bool:
     if current_policy is None:
         return False
     scope = current_policy().scope
-    return not (scope.allowed_schemas or scope.allowed_tables or scope.denied_tables or scope.database_scopes)
+    if _scope_hides_objects(scope):
+        return False
+    scopes = getattr(scope, "database_scopes", None) or {}
+    if database is not None:
+        selected = scopes.get(database)
+        return selected is None or not _scope_hides_objects(selected)
+    return not any(_scope_hides_objects(item) for item in scopes.values())
 
 
 def _authorized_structure(struct: dict, database: str, policy=None) -> dict:
@@ -155,8 +166,8 @@ def _authorized_structure(struct: dict, database: str, policy=None) -> dict:
     }
 
 
-def _cached_classification(cached, structural_hash: str, *, policy=None) -> dict | None:
-    if not _classification_cache_allowed(policy) or not cached:
+def _cached_classification(cached, structural_hash: str, *, policy=None, database: str | None = None) -> dict | None:
+    if not _classification_cache_allowed(policy, database) or not cached:
         return None
     classification = cached.get("classification")
     if isinstance(classification, str):
@@ -175,7 +186,7 @@ def _cached_classification(cached, structural_hash: str, *, policy=None) -> dict
 
 
 def _classification_for_structure(struct: dict, table: str, database: str, *, policy=None, cached=None) -> dict:
-    classification = _cached_classification(cached, struct.get("structural_hash", ""), policy=policy)
+    classification = _cached_classification(cached, struct.get("structural_hash", ""), policy=policy, database=database)
     if classification is not None:
         return classification
     return _classify(_authorized_structure(struct, database, policy), table)
@@ -218,19 +229,19 @@ async def classify_table(
         return {"type": "unknown", "confidence": 0.0, "reasons": ["table not found"]}
     structural_hash = struct["structural_hash"]
 
-    cache_allowed = _classification_cache_allowed(policy)
+    cache_allowed = _classification_cache_allowed(policy, database)
     if not force and cache_allowed:
         cached = await get_table_analysis(db_path, database, schema, table)
         if policy is not None:
             policy.authorize_object(schema, table, database)
-        classification = _cached_classification(cached, structural_hash, policy=policy)
+        classification = _cached_classification(cached, structural_hash, policy=policy, database=database)
         if classification is not None:
             return classification
 
     classification = _classification_for_structure(struct, table, database, policy=policy)
     # The cache read above can yield to a policy reload. Keep the write
     # decision in the same synchronous section as scope-dependent classification.
-    if not cache_allowed or not _classification_cache_allowed(policy):
+    if not cache_allowed or not _classification_cache_allowed(policy, database):
         return classification
     column_analysis = _analyze_column_structure(struct)
     is_lookup = classification["type"] == "lookup"
@@ -259,10 +270,10 @@ async def analyze_columns(
 ) -> list[dict]:
     if _oracle_policy(policy):
         return _analyze_column_structure(await _oracle_structure(policy, schema, table))
-    if _classification_cache_allowed(policy):
+    if _classification_cache_allowed(policy, database):
         await classify_table(db_path, database, schema, table, policy=policy)
     # Classification may have yielded to a reload and skipped persistence.
-    if not _classification_cache_allowed(policy):
+    if not _classification_cache_allowed(policy, database):
         policy.authorize_object(schema, table, database)
         struct = await _load_table_structure(db_path, database, schema, table)
         policy.authorize_object(schema, table, database)
@@ -348,7 +359,7 @@ async def detect_lookup_tables(
     results: list[dict] = []
     need_classify: list[tuple[str, str]] = []
     kw_lower = keyword.lower() if keyword else None
-    cache_allowed = _classification_cache_allowed(policy)
+    cache_allowed = _classification_cache_allowed(policy, database)
     async with recording_connect(db_path) as db:
         db.row_factory = aiosqlite.Row
         query = (
@@ -378,6 +389,7 @@ async def detect_lookup_tables(
                     },
                     row["structural_hash"],
                     policy=policy,
+                    database=database,
                 )
                 if cache_allowed
                 else None

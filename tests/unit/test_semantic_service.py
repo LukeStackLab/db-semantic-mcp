@@ -340,3 +340,41 @@ async def test_database_scope_reload_reauthorizes_source_without_poisoning_cache
     monkeypatch.setattr(semantic_service, pause_name, original)
     policy._policy = PolicyProfile(profile_name="readonly")
     assert (await classify_table(path, "db", "dbo", "T", policy=policy))["type"] == "bridge"
+
+
+@pytest.mark.asyncio
+async def test_empty_database_scopes_reuse_classification_cache(tmp_path, monkeypatch):
+    from db_semantic_mcp.policy.models import PolicyProfile
+    from db_semantic_mcp.services import semantic_service
+
+    path, _, policy = await _scoped_setup(tmp_path)
+    policy._policy = PolicyProfile(
+        profile_name="readonly",
+        scope={
+            "allowed_databases": ["db", "other"],
+            "database_scopes": {"db": {}, "other": {"allowed_schemas": ["private"]}},
+        },
+    )
+    expected = await classify_table(path, "db", "dbo", "T", policy=policy)
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("empty database scope should reuse classification")
+
+    monkeypatch.setattr(semantic_service, "_classify", forbidden)
+    assert await classify_table(path, "db", "dbo", "T", policy=policy) == expected
+
+
+@pytest.mark.asyncio
+async def test_selected_database_scope_does_not_reuse_unfiltered_classification(tmp_path):
+    from db_semantic_mcp.infrastructure.cache.semantic import get_table_analysis
+    from db_semantic_mcp.policy.models import PolicyProfile
+
+    path, _, policy = await _scoped_setup(tmp_path)
+    assert (await classify_table(path, "db", "dbo", "T"))["type"] == "bridge"
+    policy._policy = PolicyProfile(
+        profile_name="readonly",
+        scope={"database_scopes": {"db": {"allowed_schemas": ["dbo"]}}},
+    )
+    assert (await classify_table(path, "db", "dbo", "T", policy=policy))["type"] == "lookup"
+    stored = await get_table_analysis(path, "db", "dbo", "T")
+    assert stored["classification"]["type"] == "bridge"

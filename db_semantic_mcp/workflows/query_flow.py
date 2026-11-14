@@ -8,6 +8,9 @@ from ..services.query_service import QueryService
 from .contracts import ToolEnvelope
 from .router import route_query
 
+_MODES = {"auto", "validate", "dry_run", "execute_if_safe"}
+_AFFECTED_ROWS = {"strict", "report"}
+
 
 def plan_or_execute_query(
     query: str,
@@ -30,6 +33,10 @@ def plan_or_execute_query(
     """
     cfg = cfg or get_config()
     database = cfg.database
+    if mode not in _MODES:
+        raise ValueError("mode must be auto, validate, dry_run, or execute_if_safe")
+    if affected_rows_policy not in {None, *_AFFECTED_ROWS}:
+        raise ValueError("affected_rows_policy must be strict or report")
 
     # Explicit sub-modes short-circuit routing.
     if mode == "validate":

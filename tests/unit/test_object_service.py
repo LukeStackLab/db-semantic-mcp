@@ -426,3 +426,38 @@ def test_restricted_definition_preserves_safe_scalar_queries():
         )
         is True
     )
+
+
+def test_database_scope_metadata_function_cannot_bypass_definition_check():
+    from db_semantic_mcp.config import Config
+    from db_semantic_mcp.policy.models import PolicyProfile
+    from db_semantic_mcp.services.object_service import _definition_allowed
+    from db_semantic_mcp.services.policy_service import PolicyService
+
+    cfg = Config(_env_file=None, server="fake", database="app", user="u", password="p")
+    policy = PolicyService(cfg)
+    policy._policy = PolicyProfile(
+        profile_name="test",
+        scope={"database_scopes": {"app": {"allowed_tables": ["dbo.Users"]}}},
+    )
+    definition = "CREATE VIEW dbo.v AS SELECT OBJECT_DEFINITION(OBJECT_ID(N'dbo.Secrets')) AS x"
+    assert _definition_allowed(definition, policy, "app", "dbo", "v") is False
+
+
+@pytest.mark.asyncio
+async def test_sqlserver_describe_object_rejects_mismatched_type(tmp_path, monkeypatch):
+    monkeypatch.setenv("SEMANTIC_MCP_SERVER", "x")
+    monkeypatch.setenv("SEMANTIC_MCP_DATABASE", "testdb")
+    monkeypatch.setenv("SEMANTIC_MCP_USER", "u")
+    monkeypatch.setenv("SEMANTIC_MCP_PASSWORD", "p")
+    monkeypatch.setenv("SEMANTIC_MCP_CACHE_PATH", str(tmp_path / "t.db"))
+    reset_config()
+    cfg = get_config()
+    await init_store(cfg.cache_path)
+    with (
+        patch("db_semantic_mcp.services.object_service.fetch_one", return_value=("CREATE VIEW v AS SELECT 1", "V")),
+        patch("db_semantic_mcp.services.object_service.fetch_all", return_value=[]),
+    ):
+        result = await describe_object("dbo", "v", "PROCEDURE", cfg=cfg)
+    assert result["status"] == "error"
+    assert "catalog" in result["error_message"]

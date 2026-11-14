@@ -405,3 +405,29 @@ def test_opaque_source_names_in_identifiers_and_literals_are_safe():
         )["allowed"]
         is True
     )
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT LOGINPROPERTY('sa', 'PasswordHash')",
+        "SELECT CERTPRIVATEKEY(CERT_ID('Shipping04'), N'enc-password')",
+        "SELECT DECRYPTBYPASSPHRASE(N'phrase', 0x01)",
+    ],
+)
+def test_credential_functions_cannot_bypass_restricted_scope(sql):
+    svc = service(scope=PolicyScope(allowed_tables=["dbo.Users"]))
+    assert svc.validate(sql)["allowed"] is False
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT * FROM dbo.Users WITH (TABLOCKX)",
+        "SELECT * FROM dbo.Users WITH (UPDLOCK, HOLDLOCK)",
+        "SELECT * FROM dbo.Users OPTION (QUERYTRACEON 3604)",
+    ],
+)
+def test_lock_hints_and_querytraceon_are_not_authorized(sql):
+    svc = service(scope=PolicyScope(allowed_tables=["dbo.Users"]))
+    assert svc.validate(sql)["allowed"] is False

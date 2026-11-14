@@ -1,8 +1,17 @@
 """Oracle-specific questions; passwords remain explicit environment references."""
 
+from pathlib import Path
+
 from ..config import OracleOptions, RemoteSource
 from ..policy.models import RemoteSourceScope
 from .files import SetupError
+
+
+def _absolute_dir(value):
+    """Setup and the MCP server do not share a working directory."""
+    if not value:
+        return None
+    return str(Path(value).expanduser().resolve())
 
 
 def gather_options(previous, input_fn):
@@ -70,6 +79,9 @@ def gather_options(previous, input_fn):
                     "Wallet 密碼環境變數名稱（只存參照；無密碼可留空）："
                 ).strip() or (old.wallet_password_env if old else None)
         # Thick reads its wallet/trust from config_dir/sqlnet.ora.
+    for key in ("client_lib_dir", "config_dir", "wallet_location"):
+        if key in values:
+            values[key] = _absolute_dir(values[key])
     return dict(
         database_type="oracle",
         oracle=OracleOptions(**values),

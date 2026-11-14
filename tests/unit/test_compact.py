@@ -115,3 +115,17 @@ def test_golden_size_describe_table_reduces_at_least_30pct():
     before_bytes = len(json.dumps(before, indent=2))
     after_bytes = len(json.dumps(compact(before), separators=(",", ":")))
     assert after_bytes < 0.7 * before_bytes, f"expected ≥30% reduction; got before={before_bytes} after={after_bytes}"
+
+
+def test_policy_denials_survive_compaction():
+    result = compact(
+        {
+            "operations": {"select": True, "insert": False, "update": False, "delete": False, "execute": False},
+            "constraints": {"allow_multi_statement": False, "require_where_for_update": True},
+            "capabilities": {"remote_sources": False, "definitions": True},
+        }
+    )
+    assert result["operations"]["insert"] is False
+    assert result["operations"]["execute"] is False
+    assert result["constraints"]["allow_multi_statement"] is False
+    assert result["capabilities"]["remote_sources"] is False

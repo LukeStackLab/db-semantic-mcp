@@ -25,6 +25,26 @@ NULLABLE_FALSE_KEEP: frozenset[str] = frozenset(
         "optional",
         "automatic_retry_allowed",
         "selection_required",
+        # Explicit denials. Omitting false here makes a restricted policy look open.
+        "select",
+        "insert",
+        "update",
+        "delete",
+        "truncate",
+        "create",
+        "alter",
+        "drop",
+        "execute",
+        "merge",
+        "require_where_for_update",
+        "require_where_for_delete",
+        "require_top_for_select",
+        "allow_multi_statement",
+        "remote_sources",
+        "definitions",
+        "dependencies",
+        "remote_column_defaults",
+        "native_timestamp_timezone",
     }
 )
 

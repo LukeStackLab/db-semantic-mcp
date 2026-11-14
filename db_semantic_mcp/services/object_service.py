@@ -162,7 +162,7 @@ async def describe_object(
 
     qualified = f"{schema}.{object_name}"
     try:
-        definition, dep_rows = await run_db_work(cfg, _fetch_object, cfg, qualified)
+        definition, dep_rows = await run_db_work(cfg, _fetch_object, cfg, qualified, object_type)
         dependencies = [f"{r[0]}.{r[1]}" for r in dep_rows if r[0]]
         affected = [f"{r[0]}.{r[1]}" for r in dep_rows if r[2] and "TABLE" in str(r[2]).upper()]
         scoped = _apply_scope(
@@ -217,10 +217,22 @@ async def describe_object(
         return {"status": "error", "error_message": "Unable to load object metadata" if policy else message}
 
 
-def _fetch_object(cfg: Config, qualified: str) -> tuple[str | None, list]:
+_SQLSERVER_OBJECT_TYPES = {
+    "VIEW": {"V"},
+    "PROCEDURE": {"P", "PC", "X"},
+    "FUNCTION": {"FN", "IF", "TF", "FS", "FT"},
+    "SYNONYM": {"SN"},
+}
+
+
+def _fetch_object(cfg: Config, qualified: str, object_type: str | None = None) -> tuple[str | None, list]:
     """Both complete sync connection lifecycles run in the same DB worker."""
     row = fetch_one(cfg, GET_OBJECT_DEFINITION, (qualified,))
     definition = row[0] if row and row[0] else None
+    actual = row[1].strip() if row and len(row) > 1 and isinstance(row[1], str) else None
+    expected = _SQLSERVER_OBJECT_TYPES.get((object_type or "").upper())
+    if actual and expected is not None and actual not in expected:
+        raise ValueError("Object type does not match the catalog")
     return definition, fetch_all(cfg, GET_OBJECT_DEPENDENCIES, (qualified,))
 
 
@@ -259,7 +271,16 @@ def _has_disallowed_metadata_functions(statement, policy: PolicyService) -> bool
     } & _METADATA_FUNCTIONS
     if metadata_functions:
         scope = policy.current_policy().scope
-        return any((scope.allowed_databases, scope.allowed_schemas, scope.allowed_tables, scope.denied_tables))
+        return any(
+            (
+                scope.allowed_databases,
+                scope.allowed_schemas,
+                scope.allowed_tables,
+                scope.denied_tables,
+                scope.database_scopes,
+                scope.sources,
+            )
+        )
     return False
 
 

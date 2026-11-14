@@ -296,8 +296,9 @@ def test_unknown_commit_survives_secondary_close_failure(setup_query):
     result = query.execute_query("UPDATE dbo.T SET value=1 WHERE id=1")
     assert result["transaction_state"] == "unknown"
     assert result["failure_category"] == "commit_outcome_unknown"
-    assert "commit ack lost" in result["error"]
-    assert result["cleanup_errors"][0]["message"] == "close also failed"
+    assert "SQL Server database operation failed" in result["error"]
+    assert "commit ack lost" not in result["error"]
+    assert result["cleanup_errors"][0]["message"] == "SQL Server database operation failed"
     assert result["next_action"] == "verify_transaction"
 
 

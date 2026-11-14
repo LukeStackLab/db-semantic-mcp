@@ -10,7 +10,7 @@ from ...config import Config
 from ...policy.models import PolicyProfile
 from ...policy.scope import ObjectReference, oracle_object_allowed
 from . import oracle_catalog as catalog
-from .oracle_read_safety import reject_policy_functions, verified_columns
+from .oracle_read_safety import reject_policy_functions, reject_write_side_effects, verified_columns
 
 
 @dataclass
@@ -251,6 +251,8 @@ class OracleResolver:
                 self._suffix(target.source),
                 self.result.object_types[target],
             )
+            if isinstance(analysis, (exp.Insert, exp.Update)):
+                reject_write_side_effects(self.conn, target.schema, target.name, self._suffix(target.source))
             target_columns.update(columns)
             alias = table.args.get("alias") or exp.TableAlias(this=table.this.copy())
             table_names.add(alias.name)

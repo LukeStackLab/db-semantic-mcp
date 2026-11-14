@@ -91,6 +91,7 @@ def check_oracle(cfg):
                     "reason": "Source policy, route, version or catalog validation failed",
                 }
         return {
+            "ok": all(item.get("status") == "ok" for item in sources.values()),
             "database_type": "oracle",
             "database": cfg.database,
             "service": actual,

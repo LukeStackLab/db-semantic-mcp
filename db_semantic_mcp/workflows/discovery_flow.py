@@ -170,7 +170,26 @@ async def discover_relevant_tables(
             )
         scored.append((row, table))
     scored.sort(key=lambda item: (item[0]["table"].casefold() not in tokens, -item[0]["score"], item[0]["table"]))
-    top = scored[:limit]
+    if cfg.database_type == "oracle" and scored:
+        from ..services.oracle_metadata import resolve_ranked_documents
+
+        verified = {
+            (item["schema_name"], item["table_name"]): item
+            for item in await resolve_ranked_documents(policy, [table for _, table in scored], limit)
+        }
+        top = []
+        for row, table in scored:
+            item = verified.get((table["schema_name"], table["table_name"]))
+            if item is None:
+                continue
+            row.update(
+                {key: item[key] for key in ("chain", "target", "canonical_source", "query_reference") if key in item}
+            )
+            top.append((row, table))
+            if len(top) >= limit:
+                break
+    else:
+        top = scored[:limit]
     if classify:
         for row, table in top:
             cls = await semantic_service.classify_table(

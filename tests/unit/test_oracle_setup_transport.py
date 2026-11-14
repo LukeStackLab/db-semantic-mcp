@@ -115,6 +115,7 @@ def test_doctor_reports_actual_version_mode_transport_and_source_failures(monkey
     r = oracle_checks.check_oracle(cfg)
     assert r["version"] == "23.26.3.0.0" and r["driver_mode"] == "thin" and r["transport"] == "tcp"
     assert r["sources"]["denied"]["status"] == "unavailable"
+    assert r["ok"] is False
     assert all(sql.startswith("SELECT") for sql in seen)
 
 
@@ -194,3 +195,13 @@ def test_new_oracle_wizard_preflight_does_not_require_unwritten_fixed_policy(tmp
     monkeypatch.setattr(wizard, "check_connection", check)
     result = wizard._collect_connection("new", None, tmp_path, lambda _: "", lambda _: "secret", lambda _: None, None)
     assert result[0] is profile
+
+
+def test_oracle_setup_stores_absolute_client_paths(tmp_path, monkeypatch):
+    from db_semantic_mcp.setup.oracle_wizard import gather_options
+
+    monkeypatch.chdir(tmp_path)
+    answers = iter(["thick", "./client", "./network", "service", "db.example", "1521", "orcl", "n"])
+    result = gather_options(None, lambda prompt: next(answers))
+    assert result["oracle"].client_lib_dir == str((tmp_path / "client").resolve())
+    assert result["oracle"].config_dir == str((tmp_path / "network").resolve())

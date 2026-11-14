@@ -98,3 +98,15 @@ async def test_handshake_forwards_only_explicit_credential_and_wallet_references
     assert await checks._handshake(path, 5) == 1
     assert seen == [{"HANDSHAKE_LOGIN": "login-secret", "HANDSHAKE_WALLET": "wallet-secret"}]
     assert "wallet-secret" not in path.read_text()
+
+
+def test_database_set_reports_unavailable_oracle_source(monkeypatch):
+    cfg = Config(_env_file=None, server="s", database="ERP", user="u", password="p")
+    monkeypatch.setattr(
+        checks,
+        "check_connection",
+        lambda cfg: {"ok": False, "sources": {"sales": {"status": "unavailable"}}, "database": cfg.database},
+    )
+    result = checks.check_database_set(cfg)
+    assert result["ok"] is False
+    assert result["databases"]["ERP"]["status"] == "error"
