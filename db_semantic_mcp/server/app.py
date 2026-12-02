@@ -103,12 +103,23 @@ def register_tool(tool: Tool, handler: ToolHandler) -> None:
     if tool.name != "list_databases":
         from .database_context import configured_databases
 
-        tool.inputSchema.setdefault("properties", {})["database"] = {
-            "type": "string",
-            "minLength": 1,
-            "description": "Configured database; call list_databases to select.",
-        }
-        if len(configured_databases(get_config())) > 1:
+        names = configured_databases(get_config())
+        if len(names) == 1:
+            # A single target is the server's own database: name it exactly so
+            # clients do not guess a differently cased spelling.
+            prop = {
+                "type": "string",
+                "enum": list(names),
+                "description": "Configured database (exact, case-sensitive); may be omitted.",
+            }
+        else:
+            prop = {
+                "type": "string",
+                "minLength": 1,
+                "description": "Configured database; call list_databases to select. Names are exact and case-sensitive.",
+            }
+        tool.inputSchema.setdefault("properties", {})["database"] = prop
+        if len(names) > 1:
             required = tool.inputSchema.setdefault("required", [])
             if "database" not in required:
                 required.append("database")

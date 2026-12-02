@@ -95,6 +95,24 @@ async def start_database_background(ctx, fill_loop=None):
     return task
 
 
+def _not_configured(root, database):
+    """Name the exact spelling when only letter case differs; never route to it.
+
+    Only an authorized name that is the sole case-insensitive match is suggested,
+    so the hint neither reveals policy-denied databases nor picks between names
+    a case-sensitive server keeps apart.
+    """
+    folded = database.casefold()
+    matches = [
+        name
+        for name in available_databases(root.cfg, root.policy.current_policy())
+        if name.casefold() == folded
+    ]
+    if len(matches) == 1:
+        return f"Database is not configured; names are case-sensitive, use {matches[0]!r}"
+    return "Database is not configured"
+
+
 @asynccontextmanager
 async def bind_database(database=None, reload=False):
     from .app import Context as DatabaseContext
@@ -109,7 +127,7 @@ async def bind_database(database=None, reload=False):
     if not isinstance(database, str) or not database:
         raise ValueError("database must be a non-empty string")
     if database not in names:
-        raise ValueError("Database is not configured")
+        raise ValueError(_not_configured(root, database))
     if getattr(cfg, "profile_version", 2) != 3:
         yield root
         return

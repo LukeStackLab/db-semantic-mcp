@@ -364,3 +364,36 @@ async def test_recording_and_metrics_follow_parallel_database_binding(runtime, m
         selected = "ERP" if "ERP" in event.parameters_json else "CRM"
         assert event.sink_path == metric_paths[selected]
     assert len({event.call_id for event in events}) == 2
+
+
+@pytest.mark.asyncio
+async def test_case_mismatch_is_rejected_with_exact_name_hint(runtime):
+    _, initialize = runtime
+    with pytest.raises(ValueError, match="use 'ERP'"):
+        async with databases.bind_database("erp"):
+            pytest.fail("case-insensitive name was routed")
+    with pytest.raises(ValueError) as caught:
+        async with databases.bind_database("Forbidden"):
+            pytest.fail("unknown database entered request")
+    assert str(caught.value) == "Database is not configured"
+    initialize.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_case_hint_omits_policy_denied_database(runtime):
+    root, _ = runtime
+    root.policy.current_policy().scope.allowed_databases = ["ERP"]
+    with pytest.raises(ValueError) as caught:
+        async with databases.bind_database("crm"):
+            pytest.fail("case-insensitive name was routed")
+    assert str(caught.value) == "Database is not configured"
+
+
+@pytest.mark.asyncio
+async def test_single_database_schema_names_exact_database(runtime):
+    root, _ = runtime
+    root.cfg.databases = []
+    server.register_tool(Tool(name="single", inputSchema={"type": "object"}), AsyncMock())
+    schema = server._TOOL_REGISTRY["single"][0].inputSchema
+    assert schema["properties"]["database"]["enum"] == ["ERP"]
+    assert "database" not in schema.get("required", [])
