@@ -18,3 +18,9 @@ source/
 
 # Local implementation plans and design notes
 /docs/superpowers/
+
+# Local unified diffs for documentation cleanup
+/docs/**/*.md.txt
+/README*.md.txt
+/MANIFEST.in.txt
+/.gitignore.txt

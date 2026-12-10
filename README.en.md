@@ -2,7 +2,7 @@
 
 Let AI agents query SQL Server and Oracle over MCP: browse tables, find relationships, and run SQL within explicit permissions. **Read-only by default.**
 
-[繁體中文](README.zh-TW.md) · [Full reference](docs/reference.en.md) · [Issues](https://github.com/LukeStackLab/db-semantic-mcp/issues)
+[繁體中文](README.md) · [Full reference](docs/reference.en.md) · [Issues](https://github.com/LukeStackLab/db-semantic-mcp/issues)
 
 | Item | Support |
 |---|---|
