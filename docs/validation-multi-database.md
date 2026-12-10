@@ -1,6 +1,10 @@
 # SQL Server 多資料庫驗證紀錄
 
+[完整參考](reference.md#一個-mcp-使用多個-sql-server-database) · [驗證紀錄索引](reference.md#驗證紀錄)
+
 日期：2026-11-06
+
+[驗證範圍](#驗證範圍) · [實機測試](#真實-sql-server-測試) · [可重跑檢查](#可重跑檢查)
 
 ## 驗證範圍
 

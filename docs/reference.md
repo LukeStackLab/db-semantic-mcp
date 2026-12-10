@@ -1,6 +1,13 @@
 # db-semantic-mcp 完整參考
 
-快速上手請看 [README](../README.md)。這份文件保留精靈細節、多庫、Oracle、SQL 限制、cache 與遷移的完整規則。
+[回首頁](../README.md) · [English](reference.en.md) · [手動設定](setup.md)
+
+| 我想查什麼 | 跳到段落 |
+|---|---|
+| 相容版本、wheel 安裝或精靈 | [相容範圍](#相容範圍) · [安裝細節](#安裝細節) · [精靈與獨立配置](#精靈與獨立配置) |
+| SQL 可存取的來源 | [SQL Server 多庫](#一個-mcp-使用多個-sql-server-database) · [Oracle 來源](#oracle-連線與來源授權) |
+| 查詢、結果或 cache 行為 | [SQL 與執行限制](#sql-與執行限制) · [工具、cache 與診斷](#工具cache-與診斷) |
+| 更新或驗證安裝 | [舊版遷移](#舊版遷移) · [開發與驗證](#開發與驗證) · [驗證紀錄](#驗證紀錄) |
 
 ## 相容範圍
 
@@ -25,18 +32,29 @@ db-semantic-mcp setup
 db-semantic-mcp setup --tool-profile explore
 ```
 
-精靈使用繁體中文，提供彩色階段標示、連線摘要與驗證進度。所有選項以 ↑／↓ 移動、Enter 確認；Client 可用 Space 勾選多個，至少選一個。只有名稱、端點、帳號、路徑等欄位需要文字輸入，密碼隱藏顯示。Ctrl+C 可取消；`NO_COLOR=1` 可停用色彩。也可重複指定 `--client`，例如 `setup --client codex --client claude-code --client claude-desktop`。`--client-config` 僅限單一 Client。選擇唯讀或受限寫入，最後確認摘要。Oracle 支援 Thin／Thick、service／SID／TNS、TLS，以及明確授權既有 DB link。精靈只測試登入、metadata 與 MCP 握手，不寫入資料測試權限。Client 設定合併前會備份。預設安裝為專案 MCP，請在目標專案執行精靈；互動勾選 Client 後，可逐一選擇專案或全域。專案位置：Codex `.codex/config.toml`、Claude Code `.mcp.json`、Cursor `.cursor/mcp.json`；全域位置：`~/.codex/config.toml`、`~/.claude.json`、`~/.cursor/mcp.json`。Claude Desktop 與 Hermes Agent 只有全域；Hermes 寫入 `~/.hermes/config.yaml`（設定 `HERMES_HOME` 時改用該目錄），合併時保留既有註解，可在對話執行 `/reload-mcp` 載入。Hermes 只傳遞明確設定的環境變數給 MCP，若憑證使用環境變數，需自行加到該 entry 的 `env`。搭配 `--client` 時用 `--scope project|global` 指定，省略為 project。Codex 只會在已信任的專案載入專案設定。完成後重新載入 MCP 設定。
+### 精靈操作與 Client 位置
+
+- 用 ↑／↓ 選擇、Enter 確認、Space 勾選一個或多個 Client。密碼會遮蔽。Ctrl+C 可取消，`NO_COLOR=1` 可停用色彩。
+- 選擇唯讀或受限寫入，再確認摘要。Oracle 選項包含 Thin／Thick、service／SID／TNS、TLS 與既有 DB link 授權。精靈檢查 metadata 與 MCP 握手，並備份 Client 設定。寫入權限需另行驗證。
+- 互動模式可逐一選擇 Client 範圍。指令模式用 `--scope project|global`，預設為 project。可重複指定 `--client`，`--client-config` 限用於單一 Client。
+
+| Client | 專案 | 全域 |
+|---|---|---|
+| Codex | 受信任專案中的 `.codex/config.toml` | `~/.codex/config.toml` |
+| Claude Code | `.mcp.json` | `~/.claude.json` |
+| Cursor | `.cursor/mcp.json` | `~/.cursor/mcp.json` |
+| Claude Desktop | — | Client 設定 |
+| Hermes Agent | — | `~/.hermes/config.yaml` 或 `$HERMES_HOME/config.yaml` |
+
+完成後重新載入 MCP。Hermes 會保留既有 YAML 註解，可用 `/reload-mcp` 重新載入。憑證若使用環境變數，請將變數加入該 entry 的 `env`。
+
+### Profile 隔離與診斷
 
 每組連線使用獨立 process、憑證參照、policy 與 cache。以不同名稱建立 `erp_prod`、`oracle_test`、`reporting`，再於對話指定要用的 MCP server。固定 profile 不受 cwd `.env` 或繼承的 `SEMANTIC_MCP_*` 設定影響。
 
 執行紀錄預設關閉。在 `connection.json` 設 `execution_recording_enabled: true`，或讓安裝精靈回答要記錄，然後重啟該 MCP process。紀錄寫進該連線的 SQLite cache，查詢方式見 [執行紀錄驗證](validation-execution-recording.md)。它保存完整 SQL 與參數，不進入 MCP 工具回應。
 
-手動配置範例：
-
-- [SQL Server v2 connection](../config/connection.sqlserver.example.json) 與 [policy](../config/policy.example.json)。
-- [Oracle v2 connection](../config/connection.oracle.example.json) 與 [remote scope policy](../config/policy.oracle.example.json)。
-
-將 connection 複製到私有資料夾，命名為 `connection.json`；配對 policy 命名為 `policy.json`。私下設定 `credential.key` 指定的密碼環境變數。JSON 與 Client 設定只保存參照。`readonly`、policy profile 名稱與 operations 必須一致。
+設定範例、Client 註冊與環境變數見 [手動設定指南](setup.md)。Profile 的 `readonly`、policy profile 名稱與允許的操作必須一致。
 
 ```bash
 db-semantic-mcp serve --config /absolute/private/connection.json
@@ -96,9 +114,15 @@ Oracle inventory 預設探索 `ORACLE_MAINTAINED=N` 應用 schemas；明確 `all
 
 ## SQL 與執行限制
 
+### 允許的 SQL
+
 兩種資料庫預設只允許 SELECT。明確啟用受限寫入後，允許單一 `INSERT ... VALUES` 或 `UPDATE ... WHERE`。拒絕 DELETE、DDL、procedure／PLSQL 執行、交易控制、不透明來源與不安全 batch。SQL Server 支援嚴格限制下的 scalar DECLARE／SET 後接一個 SELECT。Oracle 使用原生 SQL，不轉譯方言，並拒絕 SELECT FOR UPDATE、sequence、remote／自訂函式及未知的潛在副作用函式。MCP policy 不會授予資料庫權限。
 
-Caller SQL parse／execute 前，必須用同一連線的 SYS catalog 證明 physical scalar 欄位與受支援存取路徑。任一欄位含 named type、virtual column 或未知型別時拒絕整個 target，包含 hidden 欄位；VPD policy、external／object table、domain／function-based／未知索引也拒絕。即使只選其他安全欄位，或使用 `*`、filter、join、group、sort，經 synonym、view、remote link 都適用。普通 physical scalar table 與允許的 builtin 仍可使用。VIEW 另須證明即時定義與 dependencies。MATERIALIZED VIEW 必須即時證明 `ON_QUERY_COMPUTATION=N`；Y、未知或缺少證據皆保守拒絕，不表示每次直接 SELECT real-time MV 都會呼叫自訂程式碼。Catalog 證據不足就拒絕，不提供 PL/SQL expression parser 或略過開關。
+### Oracle 來源檢查
+
+Oracle 查詢會在解析或執行 caller SQL 前，必須用同一連線的 SYS catalog 證明 physical scalar 欄位與受支援存取路徑。任一欄位含 named type、virtual column 或未知型別時拒絕整個 target，包含 hidden 欄位；VPD policy、external／object table、domain／function-based／未知索引也拒絕。即使只選其他安全欄位，或使用 `*`、filter、join、group、sort，經 synonym、view、remote link 都適用。普通 physical scalar table 與允許的 builtin 仍可使用。VIEW 另須證明即時定義與 dependencies。MATERIALIZED VIEW 必須即時證明 `ON_QUERY_COMPUTATION=N`；Y、未知或缺少證據皆保守拒絕，不表示每次直接 SELECT real-time MV 都會呼叫自訂程式碼。Catalog 證據不足就拒絕，不提供 PL/SQL expression parser 或略過開關。
+
+### 結果與執行上限
 
 | 限制 | 預設 | 設定 |
 |---|---:|---|
@@ -111,17 +135,30 @@ Caller SQL parse／execute 前，必須用同一連線的 SYS catalog 證明 phy
 
 每格截斷時保留最多 max_cell_chars 個內容字元，另加可見截斷標記。回應 envelope 另計。欄名本身超出上限時保留實際 `executed` 狀態，回 `columns_omitted=true`、`truncated=true`、`result_complete=false`，不回超大欄位清單。執行成功仍須檢查完整性旗標。截斷會附旗標與原因；`row_count` 為保留列數，未讀完時 `total_row_count=null`。用 WHERE、較少欄位、TOP／FETCH 或 aggregate 縮小結果。Oracle LOB 在 connection 存活期間有限量讀取，不先讀完整 LOB；遠端 LOB 能力依 driver／server 而異。
 
+### Oracle 精度與 timeout
+
 Oracle NUMBER 保持 Decimal，不轉 float。Thin 只接受已證明 precision 0..6 的原生 TIMESTAMP；較高／未知 precision、TZ／LTZ 會拒絕並提示 TO_CHAR。Thick 保留 FF9 與時區文字，LTZ 以 UTC 輸出，因為資料庫未保存原始時區。可明確使用 `TO_CHAR(ts, 'YYYY-MM-DD HH24:MI:SS.FF9')`，TZ 使用 `TO_CHAR(tz, 'YYYY-MM-DD HH24:MI:SS.FF9 TZR TZD')`。Thin 的 LTZ 文字依登入 session timezone。SQLGlot 只分析，不改寫 SQL。
 
 Oracle `query_timeout` 對應單次 network round trip 的 `call_timeout`，不是整個查詢總 deadline。`connect_timeout` 是每個位址 TCP 建連上限，不是總登入 deadline。取消 MCP 等待或斷線不會中斷已執行的同步 driver。Worker 保留容量直到 cleanup 完成，寫入可能在 caller 取消後完成。取消不能作為 rollback 證據。
 
+### 寫入上限與交易結果
+
 固定 profile 與所有 Oracle 配置超出影響列數上限一定 rollback，Oracle caller 指定 report 也相同。非固定 SQL Server 環境／policy 配置才預設 report；可設 `strict_rows_affected_cap` 或每次 `affected_rows_policy="strict"` 啟用 rollback。Autocommit 關閉。Commit／rollback acknowledgement 不明時回 `transaction_state="unknown"`、`automatic_retry_allowed=false`。`executed=false` 不代表已 rollback。未知結果、timeout 或 client cancellation 後，先核對資料庫結果再手動重試。分散式寫入亦同，不強制處理 in-doubt transaction，也不自動重試。
+
+### 欄位驗證與拒絕資訊
 
 `validate_result_schema=true` 可額外預檢已授權 SELECT 的結果 metadata，不代表業務邏輯正確。Oracle 不對未證明的 DDL 執行 parse。拒絕結果包含 rule／message／hint；受限定義附 omission／completeness 旗標。
 
 ## 工具、cache 與診斷
 
-12 個工具為 get_tables、describe_table、describe_object、get_table_relationships、get_dependency_chain、detect_lookup_tables、find_join_path、discover_relevant_tables、plan_or_execute_query、get_execution_policy、refresh_schema_cache、tool_metrics。Tool profiles：`all` 12、`query` 2、`explore` 8、`maintenance` 3。工具集合不改變授權。Resources 支援 `?source=CONFIGURED_ID`。
+| 工作 | 工具 |
+|---|---|
+| 查看 metadata | `get_tables`、`describe_table`、`describe_object` |
+| 探索關聯與依賴 | `get_table_relationships`、`get_dependency_chain`、`detect_lookup_tables`、`find_join_path`、`discover_relevant_tables` |
+| 查看 policy 或執行 SQL | `get_execution_policy`、`plan_or_execute_query` |
+| 維護 cache 與查看 metrics | `refresh_schema_cache`、`tool_metrics` |
+
+工具集合包含 `all`（12 個）、`query`（2 個）、`explore`（8 個）、`maintenance`（3 個）。每個集合都受 policy 約束。Resources 支援 `?source=CONFIGURED_ID`。
 
 每次回應包含精簡 provider／source／database 身分與 precision／driver 旗標。完整能力、timeout 語意、inventory 範圍與 temporal workaround 請呼叫 `get_execution_policy`，doctor 也會列出。不提供 summary／sample／detail 模式或 token budget，v2 JSON 拒絕舊 `budget`；v1 由 `migrate` 移除該欄位。只有未標版本的程式內 profile 建構為相容而忽略它。輸出有明確上限，並驗證 structuredContent／outputSchema。
 
@@ -156,3 +193,13 @@ uv build
 ## 本機 Docker 示範
 
 用兩個隔離容器建立 SQL Server／Oracle 與模擬資料，並執行實際 MCP 查詢。第二個 Oracle 僅供 DB link 選配；Thin／Thick 共用同一 Oracle。啟動、私有 profile、sample SQL 與資料清除指令見 [本機 Docker 示範環境](local-docker.md)。
+
+## 驗證紀錄
+
+| 紀錄 | 可查閱的內容 |
+|---|---|
+| [實機測試指南](testing-oracle.md) | 拋棄式環境、唯讀測試與獨立的寫入開關 |
+| [0.8.0 驗證](validation-0.8.0.md) | 實測版本、Oracle driver 與傳輸組合、wheel 驗證 |
+| [SQL Server 多庫驗證](validation-multi-database.md) | v3 路由、實機結果與測試範圍 |
+| [執行紀錄驗證](validation-execution-recording.md) | SQLite 儲存、保留期限與量測 |
+| [設計決策](decisions/2026-10-15-db-semantic-mcp.md) | SQL Server 與 Oracle 的歷史取捨 |

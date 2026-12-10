@@ -1,6 +1,10 @@
 # 本機 Docker 示範環境
 
+[回首頁](../README.md) · [完整參考](reference.md) · [實機測試指南](testing-oracle.md)
+
 此環境建立新的 SQL Server、Oracle 與模擬資料，供 DB Semantic MCP 探索及唯讀查詢。預設兩個容器；`--remote` 加入第二個 Oracle，用來測試 DB link。Oracle Thin 與 Thick 是 Python driver 模式，連線到同一個 Oracle，不需要各建一個資料庫。
+
+[啟動與檢查](#啟動與檢查) · [範例查詢](#模擬資料與查詢) · [私有配置](#私有配置與-mcp) · [停止與清理](#停止與刪除資料)
 
 ## 啟動與檢查
 

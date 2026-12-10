@@ -1,13 +1,15 @@
 # Changelog
 
-All notable changes to this project are documented in this file.
+[README](README.en.md) · [Validation records](docs/reference.en.md#validation-records)
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
 ## [0.8.1] - 2026-10-16
 
-- Add opt-in SQLite execution recording for tool calls and the SQL they run. It is off by default, stores full SQL and parameters in the connection cache, and does not change MCP tool responses. See docs/validation-execution-recording.md.
+- Add opt-in SQLite execution recording for tool calls and the SQL they run. It is off by default, stores full SQL and parameters in the connection cache, and does not change MCP tool responses. See the [execution recording evidence](docs/validation-execution-recording.md).
 
 ## [0.8.0] - 2026-10-16
 
@@ -16,9 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add v2 provider profiles, Oracle-aware setup/doctor, mandatory TCPS DN validation, policy snapshots and ownership-aware v1 migration.
 - Keep opaque PL/SQL definitions withheld; unknown transactions require outcome verification before manual retry. Oracle timeout is per round trip.
 - Keep response provenance compact; full capabilities are available in get_execution_policy/doctor. Add CLI --version and actionable optional-driver diagnostics.
-- Add explicit disposable live fixtures/tests, packaging validation and documented compatibility limits. See docs/validation-0.8.0.md.
-
-## [Unreleased]
+- Add explicit disposable live fixtures/tests, packaging validation and documented compatibility limits. See the [0.8.0 validation evidence](docs/validation-0.8.0.md).
 
 ## [0.7.0]
 

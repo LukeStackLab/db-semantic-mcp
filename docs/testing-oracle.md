@@ -1,6 +1,10 @@
 # Disposable SQL Server / Oracle live tests
 
+[Back to README](../README.en.md) · [Docker demo](local-docker.md) · [0.8.0 validation](validation-0.8.0.md)
+
 The normal suite never selects a database merely because `SEMANTIC_MCP_SERVER` exists. Live tests require explicit disposable opt-in and an **absolute fixed v2 profile path**. Profile loading ignores generic DB environment overrides and cwd `.env`. Keep profiles, credential values, wallets and Oracle Client libraries outside Git. Use a dedicated disposable database; the product never provisions links or users.
+
+[Oracle fixtures](#prepare-two-oracle-databases) · [Read tests](#readcatalognative-typelobmcp-matrix) · [Write opt-in](#separate-writerollback-opt-in) · [SQL Server](#sql-server-compatibility)
 
 ## Prepare two Oracle databases
 

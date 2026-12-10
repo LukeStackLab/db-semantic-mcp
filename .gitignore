@@ -22,5 +22,6 @@ source/
 # Local unified diffs for documentation cleanup
 /docs/**/*.md.txt
 /README*.md.txt
+/CHANGELOG.md.txt
 /MANIFEST.in.txt
 /.gitignore.txt

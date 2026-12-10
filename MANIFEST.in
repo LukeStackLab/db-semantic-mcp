@@ -2,6 +2,7 @@ include README.md README.en.md CHANGELOG.md .env.example uv.lock
 recursive-include config *.example.json
 include docs/testing-oracle.md docs/validation-0.8.0.md
 include docs/reference.md docs/reference.en.md docs/validation-execution-recording.md
+include docs/setup.md docs/setup.en.md docs/decisions/2026-10-15-db-semantic-mcp.md
 recursive-include tests *.py *.sql
 prune .superpowers
 prune build
